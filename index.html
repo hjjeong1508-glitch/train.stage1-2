@@ -260,13 +260,12 @@ const STAGES = {
   2: {
     name: '스테이지 2',
     storageKey: 'trainDodgeHighScore_stage2',
-    initialSpeed: 4,
-    speedUpInterval: 240,
-    trainSpeedMult: 1.15,
+    initialSpeed: 7,        // <-- 기존 4에서 원하는 시작 속도로 변경 (예: 7)
+    speedUpInterval: 200,   // <-- 속도가 빨라지는 주기 (숫자가 작을수록 더 자주 빨라짐)
+    trainSpeedMult: 1.35,   // <-- 기차 속도 배율 (기존 1.15에서 더 빠르게 변경)
     allowReverseTrain: true
   }
 };
-
 function getStageHighScore(stageNum) {
   return Number(localStorage.getItem(STAGES[stageNum].storageKey) || 0);
 }
