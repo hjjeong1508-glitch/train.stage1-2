@@ -608,8 +608,8 @@ function updateLinear() {
   score = Math.floor(frameCount / 5);
   scoreEl.textContent = `점수: ${score}`;
 
-  if (frameCount % cfg.speedUpInterval === 0 && gameSpeed < 15) {
-    gameSpeed = Math.min(15, gameSpeed + 0.5);
+  if (frameCount % cfg.speedUpInterval === 0 && gameSpeed < 20) {
+    gameSpeed = Math.min(15, gameSpeed + 0.6);
   }
 
   trackOffset = (trackOffset + gameSpeed) % 40;
@@ -772,7 +772,7 @@ function spawnPlusObstacle() {
   lastSpawnInfo = { axis, dir };
 
   const isTrain = Math.random() < 0.55;
-  const speed = (gameSpeed * 0.0155) * (isTrain ? 1.2 : 1.0);
+  const speed = (gameSpeed * 0.018) * (isTrain ? 1.2 : 1.0);
 
   obstacles.push({
     axis,
@@ -798,8 +798,8 @@ function updatePlus() {
   score = Math.floor(frameCount / 5);
   scoreEl.textContent = `점수: ${score}`;
 
-  if (frameCount % cfg.speedUpInterval === 0 && gameSpeed < 10) {
-    gameSpeed += 0.2;
+if (frameCount % 180 === 0 && gameSpeed < 15) {
+    gameSpeed = Math.min(15, gameSpeed + 0.35);
   }
 
   trackOffset = (trackOffset + gameSpeed * 0.6) % 28;
