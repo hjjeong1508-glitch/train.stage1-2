@@ -46,17 +46,47 @@
     right: 15px;
     display: flex;
     justify-content: space-between;
-    align-items: center;
+    align-items: flex-start;
     font-size: 18px;
     font-weight: bold;
     text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.7);
-    pointer-events: none;
-    z-index: 5;
+    z-index: 15;
   }
   .ui-left {
     display: flex;
     flex-direction: column;
     gap: 4px;
+    pointer-events: none;
+  }
+  .ui-right {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 6px;
+  }
+  #high-score {
+    pointer-events: none;
+  }
+  #bgm-toggle {
+    background: rgba(15, 15, 25, 0.72);
+    color: #ffd166;
+    border: 1px solid rgba(255, 209, 102, 0.45);
+    border-radius: 14px;
+    padding: 4px 10px;
+    font-size: 12px;
+    font-weight: bold;
+    cursor: pointer;
+    transition: background 0.15s, transform 0.1s;
+  }
+  #bgm-toggle:hover {
+    background: rgba(35, 35, 55, 0.9);
+  }
+  #bgm-toggle:active {
+    transform: scale(0.96);
+  }
+  #bgm-toggle.muted {
+    color: #aaa;
+    border-color: rgba(255, 255, 255, 0.2);
   }
   #stage-badge {
     font-size: 13px;
@@ -190,7 +220,10 @@
       <div id="stage-badge">스테이지 선택</div>
       <div id="score">점수: 0</div>
     </div>
-    <div id="high-score">최고: 0</div>
+    <div class="ui-right">
+      <div id="high-score">최고: 0</div>
+      <button id="bgm-toggle" type="button">🎵 BGM ON</button>
+    </div>
   </div>
 
   <!-- 스테이지 선택 화면 -->
@@ -264,6 +297,7 @@ const ctx = canvas.getContext('2d');
 const stageBadgeEl = document.getElementById('stage-badge');
 const scoreEl = document.getElementById('score');
 const highScoreEl = document.getElementById('high-score');
+const bgmToggleBtn = document.getElementById('bgm-toggle');
 const bestStage1El = document.getElementById('best-stage-1');
 const bestStage2El = document.getElementById('best-stage-2');
 const bestStage3El = document.getElementById('best-stage-3');
@@ -274,6 +308,134 @@ const gameoverOverlay = document.getElementById('gameover-overlay');
 const gameoverDesc = document.getElementById('gameover-desc');
 const retryBtn = document.getElementById('retry-btn');
 const lobbyBtn = document.getElementById('lobby-btn');
+
+// ==========================================
+// Web Audio API 배경음악 (BGM) 시스템
+// ==========================================
+const bgmSystem = (() => {
+  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  let audioCtx = null;
+  let timerId = null;
+  let stepIndex = 0;
+  let isMuted = false;
+  let activeStyle = 'stage1';
+
+  const PATTERNS = {
+    stage1: {
+      tempoMs: 185,
+      lead: [523.25, 659.25, 783.99, 659.25, 587.33, 698.46, 880.00, 698.46],
+      bass: [130.81, 0, 196.00, 0, 146.83, 0, 220.00, 0]
+    },
+    stage2: {
+      tempoMs: 165,
+      lead: [587.33, 783.99, 880.00, 783.99, 622.25, 783.99, 932.33, 783.99],
+      bass: [146.83, 146.83, 220.00, 146.83, 155.56, 155.56, 233.08, 155.56]
+    },
+    stage3: {
+      tempoMs: 135,
+      lead: [659.25, 783.99, 987.77, 1046.50, 987.77, 783.99, 880.00, 783.99],
+      bass: [164.81, 164.81, 246.94, 164.81, 174.61, 174.61, 261.63, 196.00]
+    },
+    stage4: {
+      tempoMs: 160,
+      lead: [440.00, 523.25, 659.25, 783.99, 659.25, 523.25, 587.33, 493.88],
+      bass: [110.00, 0, 164.81, 0, 130.81, 0, 196.00, 146.83]
+    }
+  };
+
+  function ensureContext() {
+    if (!AudioCtx) return null;
+    if (!audioCtx) {
+      audioCtx = new AudioCtx();
+    }
+    if (audioCtx.state === 'suspended') {
+      audioCtx.resume().catch(() => {});
+    }
+    return audioCtx;
+  }
+
+  function playTone(freq, durationSec, type, volume) {
+    if (!audioCtx || isMuted || !freq) return;
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, now);
+
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(volume, now + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + durationSec);
+
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+
+    osc.start(now);
+    osc.stop(now + durationSec + 0.02);
+  }
+
+  function tick() {
+    if (!isPlaying || isMuted) return;
+    const pattern = PATTERNS[activeStyle] || PATTERNS.stage1;
+    const leadFreq = pattern.lead[stepIndex % pattern.lead.length];
+    const bassFreq = pattern.bass[stepIndex % pattern.bass.length];
+    const stepSec = pattern.tempoMs / 1000;
+
+    playTone(leadFreq, stepSec * 0.8, 'triangle', 0.055);
+    playTone(bassFreq, stepSec * 0.9, 'sine', 0.085);
+
+    stepIndex++;
+  }
+
+  function start(stageNum) {
+    activeStyle = stageNum ? `stage${stageNum}` : 'stage1';
+    ensureContext();
+    stop(false);
+    stepIndex = 0;
+
+    const pattern = PATTERNS[activeStyle] || PATTERNS.stage1;
+    tick();
+    timerId = setInterval(tick, pattern.tempoMs);
+  }
+
+  function stop(resetStep = true) {
+    if (timerId) {
+      clearInterval(timerId);
+      timerId = null;
+    }
+    if (resetStep) stepIndex = 0;
+  }
+
+  function updateButtonUI() {
+    if (isMuted) {
+      bgmToggleBtn.textContent = '🔇 BGM OFF';
+      bgmToggleBtn.classList.add('muted');
+    } else {
+      bgmToggleBtn.textContent = '🎵 BGM ON';
+      bgmToggleBtn.classList.remove('muted');
+    }
+  }
+
+  function toggleMute() {
+    isMuted = !isMuted;
+    updateButtonUI();
+    if (!isMuted) {
+      ensureContext();
+      if (isPlaying && !timerId) {
+        start(currentStage);
+      }
+    }
+  }
+
+  updateButtonUI();
+
+  return { start, stop, toggleMute };
+})();
+
+bgmToggleBtn.addEventListener('click', (e) => {
+  e.stopPropagation();
+  bgmSystem.toggleMute();
+});
 
 const GRID = 7;
 const MID = 3;
@@ -431,6 +593,7 @@ function renderIdleBoard() {
 
 function showStageSelect() {
   isPlaying = false;
+  bgmSystem.stop();
   if (rafId) cancelAnimationFrame(rafId);
   currentStage = null;
   obstacles = [];
@@ -488,6 +651,8 @@ function startStage(stageNum) {
 
   selectOverlay.classList.add('hidden');
   gameoverOverlay.classList.add('hidden');
+
+  bgmSystem.start(stageNum);
 
   if (rafId) cancelAnimationFrame(rafId);
   rafId = requestAnimationFrame(gameLoop);
@@ -798,7 +963,7 @@ function updatePlus() {
   score = Math.floor(frameCount / 5);
   scoreEl.textContent = `점수: ${score}`;
 
-if (frameCount % 180 === 0 && gameSpeed < 15) {
+  if (frameCount % 180 === 0 && gameSpeed < 15) {
     gameSpeed = Math.min(15, gameSpeed + 0.35);
   }
 
@@ -1017,6 +1182,7 @@ function drawPlusPlayer() {
 
 function gameOver() {
   isPlaying = false;
+  bgmSystem.stop();
   if (rafId) cancelAnimationFrame(rafId);
 
   let best = getStageHighScore(currentStage);
